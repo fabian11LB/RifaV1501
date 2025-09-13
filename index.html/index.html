@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Rifa – Visible y fija al zoom</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI,Arial,Helvetica,sans-serif}
+    body{
+      height:100vh;
+      background:url("fondo.png") center top/contain no-repeat;
+      overflow:hidden;
+      display:flex;
+      justify-content:center;
+      align-items:flex-start;
+    }
+    /* REJILLA: fija y centrada → inmune a zoom */
+    .grilla{
+      position:fixed;
+      top:var(--top,290px);
+      left:50%;
+      transform:translateX(-50%);
+      display:grid;
+      grid-template-columns:repeat(10,var(--cellW,40px));
+      grid-auto-rows:var(--cellH,40px));
+      gap:0;
+      user-select:none;
+    }
+    /* BOTONES: fondo transparente → solo número visible */
+    .grilla button{
+      width:100%;height:100%;
+      border:1px solid rgba(0,0,0,.15);
+      background:transparent;
+      cursor:pointer;position:relative;
+      font-size:calc(var(--cellH) * 0.35);
+      color:#000;transition:color .2s;
+    }
+    /* cuando ocultamos números → transparente */
+    .grilla.ocultarNum button{color:transparent}
+    /* vendido: rojo tenue (siempre visible) */
+    .grilla button.vendido{
+      background:rgba(229, 57, 53, .45);
+    }
+    .grilla button.vendido::after{
+      content:'';position:absolute;
+      inset:0;margin:auto;
+      width:90%;height:2px;
+      background:#b71c1c;
+    }
+    /* MODAL QR */
+    .modal{
+      position:fixed;inset:0;
+      background:rgba(0,0,0,.55);
+      display:flex;align-items:center;justify-content:center;
+      padding:1rem;display:none;
+    }
+    .modal.visible{display:flex}
+    <modal-content{background:#fff;padding:1.2rem 1.5rem;border-radius:8px;text-align:center;max-width:320px}
+    .modal-content img{width:100%;margin:.8rem 0}
+    .modal-content button{padding:.4rem 1rem;border:none;background:#d40055;color:#fff;border-radius:4px;cursor:pointer}
+  </style>
+</head>
+<body>
+
+  <div class="grilla" id="grilla"></div>
+
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <h3 id="tituloQR">Número 00</h3>
+      <img id="imgQR" src="" alt="Código QR">
+      <br>
+      <button id="cerrarModal">Cerrar</button>
+    </div>
+  </div>
+
+  <script>
+  const TOTAL=100,vendidos=new Set(JSON.parse(localStorage.getItem('vendidos')||'[]'));
+  const grilla=document.getElementById('grilla');
+  const root=document.documentElement;
+
+  /* crea botones 00-99 (con el 13) */
+  for(let i=0;i<TOTAL;i++){
+    const b=document.createElement('button');
+    b.textContent=i.toString().padStart(2,'0');
+    b.dataset.num=i;
+    b.addEventListener('click',abrirQR);
+    if(vendidos.has(i.toString())){  // <- si ya estaba vendido, márcalo
+      b.classList.add('vendido');
+    }
+    grilla.appendChild(b);
+  }
+
+  /* MODAL – imagen local qrnequi.png */
+  function abrirQR(e){
+    const num=e.target.dataset.num;
+    if(vendidos.has(num))return;
+    const m=document.getElementById('modal'),t=document.getElementById('tituloQR'),i=document.getElementById('imgQR');
+    t.textContent=`Número ${num.padStart(2,'0')}`;
+    i.src='qrnequi.png';
+    m.classList.add('visible');
+  }
+  document.getElementById('cerrarModal').onclick=()=>document.getElementById('modal').classList.remove('visible');
+
+  /* VENDER – V (siempre activo) + LOG */
+  window.addEventListener('keydown',e=>{
+    if(e.key.toLowerCase()==='v'){
+      const n=prompt('¿Qué número vendiste? (00-99)');
+      if(n===null)return;
+      const num=parseInt(n,10);
+      if(num>=0&&num<TOTAL){
+        vendidos.add(num.toString());
+        const btn=[...grilla.children].find(b=>b.dataset.num==num);
+        btn.classList.add('vendido');
+        console.log(`Comprado: ${num.toString().padStart(2,'0')}`);
+        localStorage.setItem('vendidos',JSON.stringify([...vendidos])); // <- guardar
+      }
+    }
+  });
+
+  /* ---------- MOSTRAR / OCULTAR NÚMEROS – G + MEMORIA ---------- */
+  let ocultandoNumeros=localStorage.getItem('ocultarNumeros')==='true'; /* recuerda estado */
+  grilla.classList.toggle('ocultarNum',ocultandoNumeros); /* aplica al cargar */
+
+  /* MODO AJUSTE – G + FLECHAS + MEMORIA */
+  let ajusteActivo=false;
+  let topPos =parseInt(localStorage.getItem('rifaTop')||290,10);
+  let leftPos=parseInt(localStorage.getItem('rifaLeft')||0,10);
+  let cellW  =parseInt(localStorage.getItem('rifaCellW')||40,10);
+  let cellH  =parseInt(localStorage.getItem('rifaCellH')||40,10);
+  aplicar();
+
+  function aplicar(){
+    root.style.setProperty('--top',topPos+'px');
+    root.style.setProperty('--left',leftPos+'px');
+    root.style.setProperty('--cellW',cellW+'px');
+    root.style.setProperty('--cellH',cellH+'px');
+  }
+
+  window.addEventListener('keydown',e=>{
+    /* ON / OFF números + GUARDA */
+    if(e.key.toLowerCase()==='g'){
+      ocultandoNumeros=!ocultandoNumeros;
+      grilla.classList.toggle('ocultarNum',ocultandoNumeros);
+      localStorage.setItem('ocultarNumeros',ocultandoNumeros);
+      console.clear();
+      console.log(ocultandoNumeros?'Números OCULTOS':'Números VISIBLES');
+    }
+
+    /* ON / OFF ajuste */
+    if(e.key.toLowerCase()==='a'){
+      ajusteActivo=!ajusteActivo;
+      console.clear();
+      console.log(ajusteActivo?'🔧 MODO AJUSTE ON':'🔒 MODO AJUSTE OFF');
+    }
+    if(!ajusteActivo)return;
+
+    /* MOVIMIENTO + GUARDA */
+    if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){
+      switch(e.key){
+        case 'ArrowUp':    topPos-=3; break;
+        case 'ArrowDown':  topPos+=3; break;
+        case 'ArrowLeft':  leftPos-=3; break;
+        case 'ArrowRight': leftPos+=3; break;
+      }
+      aplicar();
+      localStorage.setItem('rifaTop',topPos);
+      localStorage.setItem('rifaLeft',leftPos);
+      e.preventDefault();
+      return;
+    }
+
+    /* TAMAÑO + GUARDA */
+    switch(e.key){
+      case '+': case '=': cellH++; break;  /* más ALTO */
+      case '-': case '_': cellH=Math.max(20,cellH-1); break; /* menos ALTO */
+      case 'a':           cellW=Math.max(20,cellW-1); break; /* menos ANCHO */
+      case 'z':           cellW++; break;  /* más ANCHO */
+      default:return;
+    }
+    aplicar();
+    localStorage.setItem('rifaCellW',cellW);
+    localStorage.setItem('rifaCellH',cellH);
+    e.preventDefault();
+  });
+</script>
+
+  </script>
+</body>
+</html>
